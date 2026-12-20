@@ -81,4 +81,16 @@
     <string name="enter_code">Enter %1$s\nat %2$s</string>
     <string name="drive_error">Drive link error\n%1$s</string>
     <string name="recording_info">%1$dh %2$dm active\n%3$d ready · %4$s MiB</string>
+    <string name="pilot_off">VPS over Wi-Fi: OFF</string>
+    <string name="pilot_on">VPS over Wi-Fi: ON</string>
+    <string name="pilot_title">Enable backup?</string>
+    <string name="pilot_notice">Send all existing and future recordings to %1$s over Wi-Fi instead of Drive or the phone? The server stores private audio files until manually removed. Verified files are deleted from the watch. Only enable this for recordings you may share.</string>
+    <string name="pilot_enable">Enable</string>
+    <string name="pilot_stop">Stop sending new recordings to %1$s? Existing files on the server will remain. The previous Drive and phone settings will apply again.</string>
+    <string name="pilot_disable">Disable</string>
+    <string name="pilot_active">Only via Wi-Fi to %1$s</string>
+    <string name="pilot_local">Recording locally · optional private server</string>
+    <string name="pilot_setup">Preparing device key…</string>
+    <string name="pilot_error">Could not prepare device key. Reopen ClawHark.</string>
+    <string name="pilot_optional">Optional: you can separately enable Wi-Fi uploads to your private server.</string>
 </resources>

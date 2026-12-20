@@ -40,6 +40,8 @@ class ManualRecordingUploadWorker(context: Context, parameters: WorkerParameters
         fun nextCaptureStartMs(nowMs: Long): Long = captureClock.startCapture(nowMs)
 
         private const val WORK_NAME = "manual-recording-upload"
+        private const val DESTINATION = "pilot_host"
+        private const val AUTO = "pilot_auto"
         private const val THROUGH = "through"
         private const val REQUEST_ID = "request_id"
         private const val PREFS = "manual_recording_upload"
@@ -49,20 +51,34 @@ class ManualRecordingUploadWorker(context: Context, parameters: WorkerParameters
         fun enqueue(context: Context, atMs: Long = System.currentTimeMillis()) {
             val requestedAtMs = captureClock.request(atMs)
             val through = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss_SSS", Locale.US).format(Date(requestedAtMs))
+            submit(context, through, requestedAtMs, automatic = false)
+        }
+
+        /** Closed chunks only. Never rotate the active microphone for scheduled work. */
+        fun enqueueClosed(context: Context, through: String) {
+            if (PilotDelivery.enabled(context)) submit(context, through, System.currentTimeMillis(), automatic = true)
+        }
+
+        private fun submit(context: Context, through: String, requestedAtMs: Long, automatic: Boolean) {
+            val destination = if (PilotDelivery.enabled(context)) PilotDelivery.host(context) else ""
+            if (automatic && destination.isEmpty()) return
             val request = OneTimeWorkRequestBuilder<ManualRecordingUploadWorker>()
-                .setInputData(workDataOf(THROUGH to through, REQUEST_ID to requestedAtMs))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInputData(workDataOf(THROUGH to through, REQUEST_ID to requestedAtMs,
+                    DESTINATION to destination, AUTO to automatic))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(automatic).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .apply { if (!automatic) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .build()
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            if (!automatic) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong(REQUEST_ID, requestedAtMs)
                 .putString("status", "Queued · waiting for network / upload slot")
                 .apply()
             // A fresh tap must neither cancel a transfer nor wait behind an older retry backoff.
             // The recorder serializes all workers; verified files disappear from later requests.
             WorkManager.getInstance(context).enqueueUniqueWork(
-                "$WORK_NAME-$requestedAtMs", ExistingWorkPolicy.KEEP, request
+                if (automatic) "pilot-closed-$through" else "$WORK_NAME-$requestedAtMs",
+                ExistingWorkPolicy.KEEP, request
             )
         }
 
@@ -89,7 +105,7 @@ class ManualRecordingUploadWorker(context: Context, parameters: WorkerParameters
             Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(applicationContext, CHANNEL)
             .setContentTitle("ClawHark · Upload now")
-            .setContentText("Saving recordings to Drive")
+            .setContentText(if (PilotDelivery.enabled(applicationContext)) "Wi-Fi · VPS" else "Saving recordings to Drive")
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentIntent(open)
             .setOngoing(true)
@@ -102,6 +118,15 @@ class ManualRecordingUploadWorker(context: Context, parameters: WorkerParameters
         AppLog.init(applicationContext)
         val ready = CompletableDeferred<RecordingService>()
         val job = currentCoroutineContext().job
+        val destination = inputData.getString(DESTINATION).orEmpty()
+        val automatic = inputData.getBoolean(AUTO, false)
+        val active = if (PilotDelivery.enabled(applicationContext)) PilotDelivery.host(applicationContext) else ""
+        // Never reinterpret a queued request as consent for another destination.
+        if (active != destination) return Result.success()
+        if (destination.isNotEmpty() && !PilotDelivery.ready(applicationContext)) {
+            status("Waiting for Wi-Fi · VPS")
+            return Result.retry()
+        }
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 val service = (binder as? RecordingService.LocalBinder)?.getService()
@@ -117,15 +142,19 @@ class ManualRecordingUploadWorker(context: Context, parameters: WorkerParameters
         }
         var bound = false
         try {
-            setForeground(getForegroundInfo())
+            if (!automatic) setForeground(getForegroundInfo())
             status("Uploading · preparing recordings")
             bound = applicationContext.bindService(Intent(applicationContext, RecordingService::class.java),
                 connection, Context.BIND_AUTO_CREATE)
             check(bound) { "Could not bind recording storage" }
             val service = withTimeoutOrNull(30_000) { ready.await() }
                 ?: throw IllegalStateException("Recorder binding timed out")
-            val complete = service.uploadManualRecordings(through) { status(it) }
-            status(if (complete) "Complete · recordings verified in Drive" else "Retrying · audio kept on watch")
+            val complete = service.uploadManualRecordings(through, destination, automatic) { status(it) }
+            status(when {
+                !complete -> "Retrying · audio kept on watch"
+                destination.isNotEmpty() -> "Complete · verified on VPS"
+                else -> "Complete · recordings verified in Drive"
+            })
             return if (complete) Result.success() else Result.retry()
         } catch (e: CancellationException) {
             status("Queued for retry · audio kept on watch")

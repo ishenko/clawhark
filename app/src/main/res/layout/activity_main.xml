@@ -107,6 +107,11 @@
             android:textSize="11sp"
             android:textStyle="bold" />
 
+        <Button
+            android:id="@+id/pilotBtn"
+            style="@style/RecorderOption"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/driveAuthText"
             android:layout_width="match_parent"

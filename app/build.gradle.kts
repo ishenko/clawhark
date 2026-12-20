@@ -26,6 +26,7 @@ android {
         applicationId = "ai.etti.clawhark"
         minSdk = 30
         targetSdk = 35
+        resValue("string", "pilot_upload_host", "")
         versionCode = 29
         versionName = "1.4.0"
     }
@@ -45,6 +46,9 @@ android {
         // Watch-only field build. Keep the Play app and its private recordings intact.
         create("pilot") {
             initWith(getByName("debug"))
+            val host = providers.gradleProperty("pilotHost").orNull.orEmpty()
+            require(host.isEmpty() || host.matches(Regex("[a-z0-9-]+([.][a-z0-9-]+)+")))
+            resValue("string", "pilot_upload_host", host)
             applicationIdSuffix = ".pilot"
             versionNameSuffix = "-pilot"
             matchingFallbacks += "debug"

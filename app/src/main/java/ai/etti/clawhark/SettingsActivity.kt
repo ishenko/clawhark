@@ -213,8 +213,16 @@ class SettingsActivity : Activity() {
     }
 
     private fun renderUploads() {
-        wifiOnlyBtn.setText(if (RecorderSettings.isUploadWifiOnly(this)) R.string.wifi_on else R.string.wifi_off)
-        phoneRelayBtn.setText(if (RecorderSettings.isPhoneRelayEnabled(this)) R.string.relay_on else R.string.relay_off)
+        val pilot = PilotDelivery.enabled(this)
+        phoneRelayBtn.isEnabled = !pilot
+        wifiOnlyBtn.isEnabled = !pilot
+        if (pilot) {
+            phoneRelayBtn.setText(R.string.relay_off)
+            wifiOnlyBtn.text = getString(R.string.pilot_active, PilotDelivery.host(this))
+        } else {
+            wifiOnlyBtn.setText(if (RecorderSettings.isUploadWifiOnly(this)) R.string.wifi_on else R.string.wifi_off)
+            phoneRelayBtn.setText(if (RecorderSettings.isPhoneRelayEnabled(this)) R.string.relay_on else R.string.relay_off)
+        }
         diagnosticsBtn.setText(
             if (RecorderSettings.isDiagnosticsUploadEnabled(this)) R.string.diagnostics_on else R.string.diagnostics_off
         )

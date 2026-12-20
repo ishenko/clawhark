@@ -81,4 +81,16 @@
     <string name="enter_code">Введите %1$s\nна %2$s</string>
     <string name="drive_error">Ошибка входа\n%1$s</string>
     <string name="recording_info">%1$d ч %2$d мин\nГотово: %3$d · %4$s МиБ</string>
+    <string name="pilot_off">Wi-Fi на VPS: выкл.</string>
+    <string name="pilot_on">Wi-Fi на VPS: вкл.</string>
+    <string name="pilot_title">Включить выгрузку?</string>
+    <string name="pilot_notice">Отправить все сохранённые и новые записи по Wi-Fi на %1$s вместо Диска или телефона? Аудио хранится на сервере до ручного удаления. После подтверждения файлы удаляются с часов. Включайте только для записей, которые можно передавать.</string>
+    <string name="pilot_enable">Включить</string>
+    <string name="pilot_stop">Прекратить отправку новых записей на %1$s? Файлы останутся на сервере. Снова будут действовать прежние настройки Диска и телефона.</string>
+    <string name="pilot_disable">Отключить</string>
+    <string name="pilot_active">Только по Wi-Fi на %1$s</string>
+    <string name="pilot_local">Локальная запись · можно подключить VPS</string>
+    <string name="pilot_setup">Подготовка ключа…</string>
+    <string name="pilot_error">Ошибка создания ключа. Откройте ClawHark заново.</string>
+    <string name="pilot_optional">При желании вы можете отдельно включить отправку записей по Wi-Fi на свой сервер.</string>
 </resources>

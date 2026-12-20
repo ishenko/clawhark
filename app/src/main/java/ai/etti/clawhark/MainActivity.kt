@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var agentFaceStore: AgentFaceStore
     private lateinit var driveUploader: DriveUploader
 
+    private lateinit var pilotBtn: Button
     private lateinit var permissionBtn: Button
     private lateinit var toggleBtn: Button
     private lateinit var forceUploadBtn: Button
@@ -86,6 +87,8 @@ class MainActivity : Activity() {
 
         rootScroll = findViewById(R.id.rootScroll)
         RoundScreenInsets.apply(rootScroll)
+        pilotBtn = findViewById(R.id.pilotBtn)
+        if (PilotDelivery.available(this)) preparePilot()
         permissionBtn = findViewById(R.id.permissionBtn)
         permissionBtn.setOnClickListener { ensureRecordingStarted() }
         toggleBtn = findViewById(R.id.toggleBtn)
@@ -108,7 +111,9 @@ class MainActivity : Activity() {
 
         forceUploadBtn.setOnClickListener {
             requestForceUpload("main-force-upload")
-            service?.refreshAgentFaceFromDriveNow() ?: refreshAgentFaceFromDrive()
+            if (!PilotDelivery.enabled(this)) {
+                service?.refreshAgentFaceFromDriveNow() ?: refreshAgentFaceFromDrive()
+            }
             updateUI()
         }
 
@@ -265,8 +270,49 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun preparePilot() {
+        pilotBtn.visibility = View.VISIBLE
+        pilotBtn.isEnabled = false
+        pilotBtn.setText(R.string.pilot_setup)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { PilotDelivery.enrollment(this@MainActivity) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                pilotBtn.setText(R.string.pilot_error)
+                return@launch
+            }
+            pilotBtn.isEnabled = true
+            updateDriveAuthUi()
+        }
+        pilotBtn.setOnClickListener {
+            val enable = !PilotDelivery.enabled(this)
+            AlertDialog.Builder(this)
+                .setTitle(if (enable) R.string.pilot_title else R.string.pilot_disable)
+                .setMessage(getString(if (enable) R.string.pilot_notice else R.string.pilot_stop,
+                    PilotDelivery.host(this)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(if (enable) R.string.pilot_enable else R.string.pilot_disable) { _, _ ->
+                    PilotDelivery.setEnabled(this, enable)
+                    updateDriveAuthUi()
+                    if (enable) requestForceUpload("pilot-opt-in")
+                }.show()
+        }
+    }
+
     private fun updateDriveAuthUi() {
         if (authPollingJob?.isActive == true) return
+        val pilot = PilotDelivery.enabled(this)
+        if (PilotDelivery.available(this) && pilotBtn.isEnabled) {
+            pilotBtn.setText(if (pilot) R.string.pilot_on else R.string.pilot_off)
+        }
+        if (pilot) {
+            linkDriveBtn.visibility = View.GONE
+            reconnectDriveBtn.visibility = View.GONE
+            forceUploadBtn.visibility = View.VISIBLE
+            driveAuthText.text = getString(R.string.pilot_active, PilotDelivery.host(this))
+            return
+        }
         val canLink = AuthManager.canLinkOnWatch()
         linkDriveBtn.visibility = if (canLink) View.VISIBLE else View.GONE
         linkDriveBtn.isEnabled = canLink
@@ -283,7 +329,11 @@ class MainActivity : Activity() {
             }
             linkDriveBtn.text = getString(R.string.relink_drive)
         } else {
-            driveAuthText.setText(if (canLink) R.string.drive_unlinked else R.string.drive_no_config)
+            driveAuthText.setText(when {
+                canLink -> R.string.drive_unlinked
+                PilotDelivery.available(this) -> R.string.pilot_local
+                else -> R.string.drive_no_config
+            })
             linkDriveBtn.text = getString(R.string.link_drive)
         }
     }
@@ -642,7 +692,9 @@ class MainActivity : Activity() {
         disclosureDialogShowing = true
         disclosureDialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.disclosure_title))
-            .setMessage(R.string.disclosure)
+            .setMessage(if (PilotDelivery.available(this)) {
+                getString(R.string.disclosure) + "\n\n" + getString(R.string.pilot_optional)
+            } else getString(R.string.disclosure))
             .setCancelable(false)
             .setPositiveButton(getString(R.string.agree)) { _, _ ->
                 disclosureDialogShowing = false

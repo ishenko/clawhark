@@ -944,20 +944,27 @@ class RecordingService : Service() {
     }
 
     /** Called in the durable worker's scope, never the microphone service's cancellable scope. */
-    suspend fun uploadManualRecordings(through: String, progress: (String) -> Unit): Boolean =
+    suspend fun uploadManualRecordings(
+        through: String, destination: String, automatic: Boolean, progress: (String) -> Unit
+    ): Boolean =
         withContext(Dispatchers.IO) {
             recordingUploadMutex.withLock {
+                val pilot = destination.isNotEmpty()
+                fun routeMatches() = pilot == PilotDelivery.enabled(this@RecordingService) &&
+                    (!pilot || PilotDelivery.host(this@RecordingService) == destination)
+                if (!routeMatches()) return@withLock false
                 manualUploadRunning = true
                 var uploaded = 0
                 try {
                     val requestedCaptureActive = synchronized(inFlightDurableChunkSnapshots) {
                         inFlightDurableChunkSnapshots.any { ManualRecordingDrain.includes(File(it), through) }
                     }
-                    if (isRecording && requestedCaptureActive) forceRotateRequested = true
+                    if (!automatic && isRecording && requestedCaptureActive) forceRotateRequested = true
                     // With the phone companion nearby, hand recordings to it as they are and
                     // let the phone compress and upload: no encoding and no Wi-Fi on the watch.
-                    val relay = PhoneRelay(this@RecordingService)
-                        .takeIf { RecorderSettings.isPhoneRelayEnabled(this@RecordingService) }
+                    val relay = if (!pilot && RecorderSettings.isPhoneRelayEnabled(this@RecordingService)) {
+                        PhoneRelay(this@RecordingService)
+                    } else null
                     val relayNode = relay?.readyPhone()
                     if (relayNode != null) AppLog.i(TAG, "Manual upload goes through the phone companion")
                     deleteStaleRelayEncodes()
@@ -965,22 +972,26 @@ class RecordingService : Service() {
                         through = through,
                         pending = { getRecordings(includeRawRecovery = true) },
                         finalizing = {
-                            (!isRecording && recordingLoopJob?.isCompleted == false) ||
+                            !automatic && ((!isRecording && recordingLoopJob?.isCompleted == false) ||
                                 synchronized(inFlightDurableChunkSnapshots) {
                                     inFlightDurableChunkSnapshots.any {
                                         ManualRecordingDrain.includes(File(it), through)
                                     }
-                                }
+                                })
                         },
                         prepare = { source ->
                             progress("Preparing ${source.name} · $uploaded uploaded")
-                            if (relayNode != null) prepareRecordingForRelay(source) else prepareManualRecording(source)
+                            if (!routeMatches()) null
+                            else if (pilot || relayNode != null) prepareRecordingForRelay(source)
+                            else prepareManualRecording(source)
                         },
                         uploadVerified = { file ->
                             progress("Uploading ${file.name} · $uploaded uploaded")
                             totalUploadsAttempted++
                             val started = System.currentTimeMillis()
-                            val ok = if (relay != null && relayNode != null) {
+                            val ok = if (!routeMatches()) false
+                            else if (pilot) PilotDelivery.send(this@RecordingService, file)
+                            else if (relay != null && relayNode != null) {
                                 relay.relayVerified(relayNode, file) { progress("$it · $uploaded uploaded") }
                             } else {
                                 withSerializedDriveOperation("manual-recording-upload") {
@@ -997,7 +1008,7 @@ class RecordingService : Service() {
                                 lastMicUploadCompletedMs = System.currentTimeMillis()
                                 uploadContinuityPrefs.edit()
                                     .putLong(KEY_LAST_MIC_UPLOAD_COMPLETED_MS, lastMicUploadCompletedMs).apply()
-                                lastUploadStatus = "OK ${file.name}"
+                                lastUploadStatus = if (pilot) "OK VPS ${file.name}" else "OK ${file.name}"
                             } else {
                                 totalUploadsFailed++
                                 lastUploadStatus = "RETRY ${file.name}"
@@ -1010,8 +1021,11 @@ class RecordingService : Service() {
                             delay(1_000)
                         }
                     )
-                    lastUploadStatus = if (complete) "OK manual upload complete ($uploaded files)"
-                        else "RETRY manual upload · recordings retained"
+                    lastUploadStatus = when {
+                        !complete -> "RETRY upload · recordings retained"
+                        pilot -> "OK VPS ($uploaded)"
+                        else -> "OK manual upload complete ($uploaded files)"
+                    }
                     complete
                 } finally {
                     manualUploadRunning = false
@@ -1021,9 +1035,8 @@ class RecordingService : Service() {
         }
 
     /**
-     * A recording exactly as it should travel to the phone: compressed files as they are,
-     * raw captures with a correct WAV header. Unlike [prepareManualRecording] this never
-     * encodes; compressing is the phone's job on this path.
+     * Prepare a closed file for the phone or private receiver: reuse valid AAC,
+     * repair interrupted WAV headers and use the fast encoder with a raw fallback.
      */
     private fun prepareRecordingForRelay(source: File): File? {
         if (!source.exists()) return null
@@ -1103,7 +1116,7 @@ class RecordingService : Service() {
      * with the battery about to die it sends what is at risk at once ([RelayPassMode.LastGasp]).
      */
     private fun maybeRelayToPhone(reason: String, requestedMode: RelayPassMode? = null) {
-        if (!RecorderSettings.isPhoneRelayEnabled(this)) return
+        if (PilotDelivery.enabled(this) || !RecorderSettings.isPhoneRelayEnabled(this)) return
         val mode = requestedMode
             ?: if (startupRelayCatchUpPending) RelayPassMode.StartupCatchUp else RelayPassMode.Routine
         if (manualUploadRunning) return
@@ -1153,7 +1166,7 @@ class RecordingService : Service() {
      * that tick once it is already low, so this costs nothing the rest of the day.
      */
     private fun maybeLastGaspHandOff(nowMs: Long) {
-        if (!RecorderSettings.isPhoneRelayEnabled(this)) return
+        if (PilotDelivery.enabled(this) || !RecorderSettings.isPhoneRelayEnabled(this)) return
         var level = lastBatteryLevel
         var charging = lastBatteryCharging
         if (LastGaspRelayPolicy.shouldFastPoll(level, charging)) {
@@ -1213,7 +1226,7 @@ class RecordingService : Service() {
                 getRecordings(includeRawRecovery = true), { it.name }, { it.lastModified() }, mode, processStartedAtMs
             )
             for (source in ordered) {
-                if (attempted >= maxFiles) break
+                if (attempted >= maxFiles || PilotDelivery.enabled(this)) break
                 val now = System.currentTimeMillis()
                 if (!PhoneRelayPolicy.eligible(
                         now, source.lastModified(), charging, phoneRelayRetryNotBefore[source.name] ?: 0L,
@@ -1811,6 +1824,12 @@ class RecordingService : Service() {
         finalChunk: Boolean,
         forceUpload: Boolean = false
     ) {
+        // The Wi-Fi worker uses the same fast AAC path and WAV fallback as the relay.
+        if (PilotDelivery.enabled(this)) {
+            inFlightDurableChunkSnapshots.remove(pcmFile.absolutePath)
+            ManualRecordingDrain.timestampOf(pcmFile)?.let { ManualRecordingUploadWorker.enqueueClosed(this, it) }
+            return
+        }
         val pressure = currentAdaptiveBatteryPlan().pressure
         val micCapturing = isRecording && isAudioRecordStarted()
         if (manualUploadRunning || !RecoveryEncodingPolicy.canEncode(pressure, micCapturing, forceUpload)) {
@@ -2048,7 +2067,7 @@ class RecordingService : Service() {
             .orEmpty()
 
     private fun scheduleInterruptedAudioRecovery(reason: String) {
-        if (manualUploadRunning || recoveryEncodingScheduleInFlight) return
+        if (PilotDelivery.enabled(this) || manualUploadRunning || recoveryEncodingScheduleInFlight) return
         val recovery = interruptedAudioRecoveryCandidates().firstOrNull() ?: return
         val now = System.currentTimeMillis()
         val plan = currentAdaptiveBatteryPlan()
@@ -4184,6 +4203,11 @@ class RecordingService : Service() {
     }
 
     private fun uploadPendingRecordings(force: Boolean = false, reason: String = "pending-upload") {
+        if (PilotDelivery.enabled(this)) {
+            getRecordings(includeRawRecovery = true).mapNotNull(ManualRecordingDrain::timestampOf)
+                .maxOrNull()?.let { ManualRecordingUploadWorker.enqueueClosed(this, it) }
+            return
+        }
         if (!force) maybeRelayToPhone(reason)
         if (manualUploadRunning) return
         val now = System.currentTimeMillis()
@@ -4291,6 +4315,7 @@ class RecordingService : Service() {
                 )
                 try {
                     for (file in selected) {
+                        if (PilotDelivery.enabled(this@RecordingService)) break
                         if (!file.exists()) continue
                         AppLog.i(TAG, "☁️ Pending upload starting: ${file.name} (${file.length() / 1024}KB)")
                         totalUploadsAttempted++

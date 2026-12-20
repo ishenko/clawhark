@@ -1,6 +1,11 @@
 # ClawHark Privacy Policy
 
-**Last updated:** November 30, 2026
+**Fork updated:** December 20, 2026
+
+> [!IMPORTANT]
+> **ClawHark Pilot only:** An owner-configured Pilot build can send audio to a private HTTPS receiver over Wi-Fi. This is off by default. Enabling it includes **all pending and future Pilot recordings**, with timestamped filenames, instead of Drive or the phone relay. No health or diagnostic files go to this endpoint. The receiver verifies the enrolled watch signature and stores audio in a private volume. Files are not separately encrypted at rest; the server operator can access them. After a verified receipt, the watch removes its local recording. The receiver offers no download API and does not automatically delete files. Ask the server operator to delete them, including any backups.
+>
+> Switching off delivery restores previous transfer settings. It does not recall accepted or in-flight files. Uninstalling Pilot erases its local data and device signing key, not the server copy. This fork is separate from the Play Store publisher. The policy below describes the standard upstream Drive configuration.
 
 ## Overview
 
