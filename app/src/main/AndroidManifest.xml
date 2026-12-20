@@ -50,7 +50,7 @@
             android:exported="true"
             android:label="ClawHark"
             android:screenOrientation="portrait"
-            android:taskAffinity="ai.etti.clawhark.main">
+            android:taskAffinity="${applicationId}.main">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -62,7 +62,7 @@
             android:exported="true"
             android:label="ClawHark Face"
             android:screenOrientation="portrait"
-            android:taskAffinity="ai.etti.clawhark.agentface"
+            android:taskAffinity="${applicationId}.agentface"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
@@ -70,7 +70,7 @@
             android:exported="false"
             android:label="ClawHark Settings"
             android:screenOrientation="portrait"
-            android:taskAffinity="ai.etti.clawhark.main"
+            android:taskAffinity="${applicationId}.main"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
@@ -80,7 +80,7 @@
             android:label="ClawHark Recorder"
             android:noHistory="true"
             android:screenOrientation="portrait"
-            android:taskAffinity="ai.etti.clawhark.rearm"
+            android:taskAffinity="${applicationId}.rearm"
             android:theme="@style/Theme.ClawHark.MicRearm" />
 
         <service

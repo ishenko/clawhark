@@ -42,6 +42,14 @@ android {
     }
 
     buildTypes {
+        // Watch-only field build. Keep the Play app and its private recordings intact.
+        create("pilot") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".pilot"
+            versionNameSuffix = "-pilot"
+            matchingFallbacks += "debug"
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
