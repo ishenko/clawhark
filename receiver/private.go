@@ -16,8 +16,34 @@ import (
 	"time"
 )
 
-// Optional coarse fix at segment start: latitude, longitude, age in ms, accuracy in m.
+// Offset in the recording (seconds), coarse latitude/longitude, age (ms), accuracy (m).
 func validPlace(value string) bool {
+	if len(value) > 512 {
+		return false
+	}
+	samples := strings.Split(value, ";")
+	if len(samples) > 7 {
+		return false
+	}
+	prev := -300
+	for _, s := range samples {
+		offset, fix, ok := strings.Cut(s, ",")
+		if !ok {
+			return false
+		}
+		if len(samples) == 1 && strings.Count(s, ",") == 3 {
+			return validFix(s)
+		}
+		secs, err := strconv.Atoi(offset)
+		if err != nil || secs < 0 || secs > 1800 || secs-prev < 300 || !validFix(fix) {
+			return false
+		}
+		prev = secs
+	}
+	return true
+}
+
+func validFix(value string) bool {
 	fields := strings.Split(value, ",")
 	if len(value) > 80 || len(fields) != 4 {
 		return false
