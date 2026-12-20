@@ -21,8 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal data class PilotReceipt(val name: String, val size: Long, val sha: String) {
-    val message get() = "clawhark-v1\n$name\n$size\n$sha"
+internal data class PilotReceipt(val name: String, val size: Long, val sha: String, val place: String? = null) {
+    val message get() = "clawhark-v1\n$name\n$size\n$sha" + (place?.let { "\n$it" } ?: "")
     fun accepted(status: Int, body: String) =
         status in 200..201 && body == "stored $name $size $sha"
 
@@ -57,6 +57,7 @@ internal object PilotDelivery {
 
     fun setEnabled(context: Context, on: Boolean) {
         require(available(context))
+        if (!on) PlaceSample.set(context, false)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("host", if (on) host(context) else null).apply()
     }
@@ -96,7 +97,9 @@ internal object PilotDelivery {
         val size = file.length()
         if (size !in 1L..(64L shl 20)) return false
         return try {
-            val receipt = PilotReceipt(file.name, size, hash(file))
+            val timestamp = ManualRecordingDrain.timestampOf(file) ?: return false
+            val place = PlaceSample.forUpload(context, timestamp)
+            val receipt = PilotReceipt(file.name, size, hash(file), place)
             val store = KeyStore.getInstance(STORE).apply { load(null) }
             val signature = Signature.getInstance("SHA256withECDSA").run {
                 initSign(store.getKey(KEY, null) as PrivateKey)
@@ -115,8 +118,9 @@ internal object PilotDelivery {
                 conn.setRequestProperty("Content-Type", "application/octet-stream")
                 conn.setRequestProperty("X-SHA256", receipt.sha)
                 conn.setRequestProperty("X-Signature", signature)
+                if (place != null) conn.setRequestProperty("X-Place", place)
                 currentCoroutineContext().ensureActive()
-                if (!enabled(context)) return false
+                if (!enabled(context) || place != PlaceSample.forUpload(context, timestamp)) return false
                 conn.outputStream.use { output ->
                     file.inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)
@@ -133,8 +137,10 @@ internal object PilotDelivery {
                     AppLog.w("Pilot", "Receiver HTTP $status; audio retained")
                     return false
                 }
-                conn.inputStream.use { receipt.readAccepted(status, it) } &&
+                val verified = conn.inputStream.use { receipt.readAccepted(status, it) } &&
                     file.length() == size && hash(file) == receipt.sha
+                if (verified && place != null) PlaceSample.forget(context, timestamp)
+                verified
             } finally {
                 conn.disconnect()
             }

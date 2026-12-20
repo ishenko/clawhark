@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var agentFaceStore: AgentFaceStore
     private lateinit var driveUploader: DriveUploader
 
+    private lateinit var placeBtn: Button
     private lateinit var pilotBtn: Button
     private lateinit var permissionBtn: Button
     private lateinit var toggleBtn: Button
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = (binder as RecordingService.LocalBinder).getService()
             bound = true
+            service?.refreshPlaceFromVisibleActivity()
             if (pendingHealthPermissionRefresh) {
                 pendingHealthPermissionRefresh = false
                 service?.refreshHealthTrackingPermissions()
@@ -87,6 +89,8 @@ class MainActivity : Activity() {
 
         rootScroll = findViewById(R.id.rootScroll)
         RoundScreenInsets.apply(rootScroll)
+        placeBtn = findViewById(R.id.placeBtn)
+        placeBtn.setOnClickListener { configurePlace() }
         pilotBtn = findViewById(R.id.pilotBtn)
         if (PilotDelivery.available(this)) preparePilot()
         permissionBtn = findViewById(R.id.permissionBtn)
@@ -270,6 +274,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun configurePlace() {
+        if (PlaceSample.enabled(this)) {
+            setPlace(false)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.place_title)
+            .setMessage(getString(R.string.place_notice, PilotDelivery.host(this)))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.pilot_enable) { _, _ ->
+                if (PlaceSample.allowed(this)) setPlace(true)
+                else ActivityCompat.requestPermissions(this, arrayOf(
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                ), PLACE_PERMISSION)
+            }.show()
+    }
+
+    private fun setPlace(enabled: Boolean) {
+        PlaceSample.set(this, enabled)
+        service?.refreshPlaceFromVisibleActivity()
+        updateDriveAuthUi()
+    }
+
     private fun preparePilot() {
         pilotBtn.visibility = View.VISIBLE
         pilotBtn.isEnabled = false
@@ -294,6 +322,7 @@ class MainActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(if (enable) R.string.pilot_enable else R.string.pilot_disable) { _, _ ->
                     PilotDelivery.setEnabled(this, enable)
+                    service?.refreshPlaceFromVisibleActivity()
                     updateDriveAuthUi()
                     if (enable) requestForceUpload("pilot-opt-in")
                 }.show()
@@ -303,6 +332,8 @@ class MainActivity : Activity() {
     private fun updateDriveAuthUi() {
         if (authPollingJob?.isActive == true) return
         val pilot = PilotDelivery.enabled(this)
+        placeBtn.visibility = if (pilot) View.VISIBLE else View.GONE
+        placeBtn.setText(if (PlaceSample.enabled(this)) R.string.place_on else R.string.place_off)
         if (PilotDelivery.available(this) && pilotBtn.isEnabled) {
             pilotBtn.setText(if (pilot) R.string.pilot_on else R.string.pilot_off)
         }
@@ -710,6 +741,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (code == PLACE_PERMISSION) {
+            setPlace(PlaceSample.allowed(this))
+            return
+        }
         if (missingRequiredPermissions().isEmpty()) {
             pendingHealthPermissionRefresh = true
             if (RecorderSettings.isRecorderEnabled(this)) {
@@ -790,6 +825,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PLACE_PERMISSION = 73
         private const val TAG = "MainActivity"
         private const val VISIBLE_MIC_REARM_LAUNCH_DELAY_MS = 1_500L
     }

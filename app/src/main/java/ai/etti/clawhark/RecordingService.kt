@@ -615,6 +615,16 @@ class RecordingService : Service() {
         )
     }
 
+    @Volatile private var placeForeground = false
+
+    /** Upgrade only from the visible watch UI. Never gate microphone startup on location. */
+    fun refreshPlaceFromVisibleActivity() {
+        val want = PlaceSample.enabled(this)
+        if (!foregroundSessionStarted || want == placeForeground) return
+        placeForeground = want
+        refreshForegroundServiceType()
+    }
+
     /** Re-declare the foreground types when health permissions or the health switch change. */
     private fun refreshForegroundServiceType() {
         if (!foregroundSessionStarted) return
@@ -622,9 +632,13 @@ class RecordingService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 createNotification(lastNotificationContentText ?: listeningNotificationText()),
-                recorderForegroundServiceType()
+                recorderForegroundServiceType() or
+                    (if (placeForeground && PlaceSample.enabled(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
             )
-        }.onFailure { AppLog.w(TAG, "Could not refresh foreground service type: ${it.message}") }
+        }.onFailure {
+            placeForeground = false
+            AppLog.w(TAG, "Could not refresh foreground service type: ${it.javaClass.simpleName}")
+        }
     }
 
     private fun deferOrRunStartupRecordingUpload() {
@@ -794,6 +808,18 @@ class RecordingService : Service() {
 
         val sessionGeneration = ++recordingSessionGeneration
 
+        if (PilotDelivery.available(this)) scope.launch {
+            var nextAt = 0L
+            while (isRecording && sessionGeneration == recordingSessionGeneration) {
+                delay(PERIODIC_STATUS_INTERVAL_MS)
+                val now = System.currentTimeMillis()
+                val start = activeChunkStartedAtMs
+                if (!placeForeground || start <= 0 || now < nextAt) continue
+                nextAt = now + 300_000L
+                runCatching { PlaceSample.sample(this@RecordingService, chunkTimestamp(start), (now - start) / 1000L) }
+                    .onFailure { AppLog.w(TAG, "No passive fix: ${it.javaClass.simpleName}") }
+            }
+        }
         scope.launch {
             while (isRecording && sessionGeneration == recordingSessionGeneration) {
                 delay(PERIODIC_STATUS_INTERVAL_MS)

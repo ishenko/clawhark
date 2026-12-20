@@ -129,6 +129,9 @@ ClawHark is a working personal project being opened up, not a finished product. 
 
 ## 🔐 Privacy
 
+> [!IMPORTANT]
+> This fork also supports a separately configured **ClawHark Pilot** build with opt-in private Wi-Fi delivery, optional passive place context, and an owner-hosted [speech memory worker](memory-worker/README.md). See the [Pilot privacy notice](PRIVACY.md) before use. The bullets below apply only to the upstream Drive configuration.
+
 - No ClawHark servers, accounts, analytics, ads, or tracking.
 - Audio and health data go from your devices to your Google Drive over HTTPS, and nowhere else.
 - Tokens are stored in encrypted preferences on the device.

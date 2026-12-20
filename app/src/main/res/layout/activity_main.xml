@@ -112,6 +112,11 @@
             style="@style/RecorderOption"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/placeBtn"
+            style="@style/RecorderOption"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/driveAuthText"
             android:layout_width="match_parent"

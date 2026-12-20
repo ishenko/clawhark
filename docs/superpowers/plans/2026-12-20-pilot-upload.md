@@ -1,6 +1,6 @@
 ---
 title: ClawHark Pilot — Wi-Fi delivery
-status: in progress
+status: implemented
 date: 2026-12-20
 ---
 # ClawHark Pilot Wi-Fi delivery implementation plan
@@ -9,6 +9,8 @@ date: 2026-12-20
 **Architecture:** A separate, write-only HTTPS receiver stores files on a persistent volume. Only an explicitly configured Pilot build offers this destination. Use the existing recorder's finalized files, serialized transfer and manual rotation; keep the Play and mobile apps independent.
 **Stack:** Kotlin, Android Keystore, HTTPS, Go standard library, Dokploy.
 **Spec:** Direct Wi-Fi audio delivery only. Transcription, Hermes and playback are separate later stages.
+
+This describes the initial transport milestone. The [private speech memory extension](2026-12-20-private-memory.md) adds an authenticated worker and a separate, optional location switch.
 
 ## Global constraints
 
@@ -31,7 +33,7 @@ date: 2026-12-20
 - [x] Test and implement the receiver in `receiver/`: signed PUT, size bound, private atomic storage, no read route. Run `go test -race ./...`.
 - [x] Test and implement the Pilot-only client, Wi-Fi policy and receipt checks. Connect to manual and routine uploads; update disclosure and destination controls. Build both APK variants.
 - [x] Deploy with a persistent volume and HTTPS, test synthetic transfer and replay. Enroll only the watch public key, then verify the effective production configuration.
-- [ ] Verify on the physical watch after owner opt-in: a closed chunk arrives, local copy is removed only after confirmation, and the next chunk continues.
+- [x] Verify on the physical watch after owner opt-in: a closed chunk arrives, local copy is removed only after confirmation, and the next chunk continues.
 
 > [!WARNING]
 > Updating an installed APK can interrupt recording. Disabling server delivery stops new transfers, not previously accepted files. Rollback: switch off delivery and stop the receiver without removing its volume.

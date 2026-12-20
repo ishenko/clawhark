@@ -1,7 +1,7 @@
 ---
 title: ClawHark Pilot — private speech memory
 date: 2026-12-20
-status: in progress
+status: implemented
 ---
 # Private speech memory implementation plan
 
@@ -19,7 +19,7 @@ status: in progress
 - Missing, stale, imprecise or future position → absent. Never request an active fix or background location permission.
 
 ## Delivery
-- [ ] Test and deploy authenticated transfer, verify the existing volume, TLS and unsigned rejection.
-- [ ] Build a local CPU worker, test silence, speaker attribution, semantic lookup, daily reports and retries. Verify real processing using counts only.
-- [ ] Install the private Hermes search skill and validate from its runtime without broadcasting messages.
-- [ ] Add Pilot-only optional passive place samples and disclose usage. Verify release separation, watch recording and synchronization after update.
+- [x] Test and deploy authenticated transfer, verify the existing volume, TLS and unsigned rejection.
+- [x] Build a local CPU worker, test silence, speaker attribution, semantic lookup, daily reports and retries. Verify real processing using counts only.
+- [x] Install the private Hermes search skill and validate from its runtime without broadcasting messages.
+- [x] Add Pilot-only optional passive place samples and disclose usage. Verify release separation, watch recording and synchronization after update.

@@ -84,7 +84,7 @@
     <string name="pilot_off">VPS over Wi-Fi: OFF</string>
     <string name="pilot_on">VPS over Wi-Fi: ON</string>
     <string name="pilot_title">Enable backup?</string>
-    <string name="pilot_notice">Send all existing and future recordings to %1$s over Wi-Fi instead of Drive or the phone? The server stores private audio files until manually removed. Verified files are deleted from the watch. Only enable this for recordings you may share.</string>
+    <string name="pilot_notice">When enabled, VPS recordings are transcribed and indexed for private Hermes search on your servers. Send all existing and future recordings to %1$s over Wi-Fi instead of Drive or the phone? The server stores private audio files until manually removed. Verified files are deleted from the watch. Only enable this for recordings you may share.</string>
     <string name="pilot_enable">Enable</string>
     <string name="pilot_stop">Stop sending new recordings to %1$s? Existing files on the server will remain. The previous Drive and phone settings will apply again.</string>
     <string name="pilot_disable">Disable</string>
@@ -93,4 +93,8 @@
     <string name="pilot_setup">Preparing device key…</string>
     <string name="pilot_error">Could not prepare device key. Reopen ClawHark.</string>
     <string name="pilot_optional">Optional: you can separately enable Wi-Fi uploads to your private server.</string>
+    <string name="place_off">Place: OFF</string>
+    <string name="place_on">Place: passive</string>
+    <string name="place_title">Add approximate place?</string>
+    <string name="place_notice">Only cached locations from the last 10 minutes with accuracy up to 500 m. Checked every 5 minutes during recording, without starting GPS. Rounded coordinates go to %1$s with audio for private search. Turning this off clears pending samples, not server data.</string>
 </resources>
