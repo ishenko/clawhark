@@ -1,8 +1,9 @@
-// Standalone write-only receiver. Deploy one instance and one private volume per watch.
+// Standalone watch receiver with optional authenticated worker. Deploy one instance and one private volume per watch.
 package main
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/x509"
@@ -42,6 +43,14 @@ func receiver(dir string, key *ecdsa.PublicKey) http.Handler {
 		}
 		sha := r.Header.Get("X-SHA256")
 		msg := fmt.Sprintf("clawhark-v1\n%s\n%d\n%s", name, r.ContentLength, sha)
+		place := r.Header.Get("X-Place")
+		if place != "" {
+			if !validPlace(place) {
+				w.WriteHeader(422)
+				return
+			}
+			msg += "\n" + place
+		}
 		digest := sha256.Sum256([]byte(msg))
 		sign, e := base64.StdEncoding.DecodeString(r.Header.Get("X-Signature"))
 		if e != nil || len(sha) != 64 || !ecdsa.VerifyASN1(key, digest[:], sign) {
@@ -55,7 +64,7 @@ func receiver(dir string, key *ecdsa.PublicKey) http.Handler {
 			w.WriteHeader(429)
 			return
 		}
-		code := save(dir, name, r.Body, r.ContentLength, sha)
+		code := save(dir, name, r.Body, r.ContentLength, sha, place)
 		w.WriteHeader(code)
 		if code == 200 || code == 201 {
 			fmt.Fprintf(w, "stored %s %d %s", name, r.ContentLength, sha)
@@ -74,7 +83,7 @@ func matches(path string, size int64, sha string) bool {
 	return e == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha
 }
 
-func save(dir, name string, body io.Reader, size int64, sha string) int {
+func save(dir, name string, body io.Reader, size int64, sha string, place string) int {
 	var fs syscall.Statfs_t
 	if syscall.Statfs(dir, &fs) != nil || uint64(fs.Bavail)*uint64(fs.Bsize) < uint64(2<<30+size) {
 		return 507
@@ -96,6 +105,18 @@ func save(dir, name string, body io.Reader, size int64, sha string) int {
 		return 507
 	}
 	target := filepath.Join(dir, name)
+	if place != "" {
+		// A sidecar is not listed or accessible unless the audio file exists.
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			if err = os.WriteFile(tmp+".place", []byte(place), 0600); err != nil {
+				return 507
+			}
+			defer os.Remove(tmp + ".place")
+			if err = os.Link(tmp+".place", target+".place"); err != nil && !os.IsExist(err) {
+				return 507
+			}
+		}
+	}
 	code := 201
 	// link is atomic and never replaces an existing recording, even across replicas.
 	if e = os.Link(tmp, target); os.IsExist(e) {
@@ -134,6 +155,19 @@ func main() {
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		log.Fatal(e)
 	}
-	srv := http.Server{Addr: ":8080", Handler: receiver(dir, key), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 4 * time.Minute, WriteTimeout: 5 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	handler := receiver(dir, key)
+	if raw := os.Getenv("WORKER_PUBLIC_KEY"); raw != "" {
+		der, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil {
+			log.Fatal("invalid worker key")
+		}
+		pub, err := x509.ParsePKIXPublicKey(der)
+		reader, ok := pub.(ed25519.PublicKey)
+		if err != nil || !ok {
+			log.Fatal("invalid worker identity")
+		}
+		handler = withWorker(handler, dir, reader)
+	}
+	srv := http.Server{Addr: ":8080", Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 4 * time.Minute, WriteTimeout: 5 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	log.Fatal(srv.ListenAndServe())
 }
