@@ -31,27 +31,11 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/watchFaceDetailText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/metric_card"
-            android:lineSpacingExtra="1dp"
-            android:minHeight="60dp"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="8dp"
-            android:text="Loading face details..."
-            android:textColor="#E8F2EE"
-            android:textSize="10sp" />
-
-        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:paddingStart="2dp"
-            android:text="Recording"
+            android:text="@string/recording_title"
             android:textColor="#8E8E8E"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -68,7 +52,7 @@
             android:paddingTop="7dp"
             android:paddingEnd="12dp"
             android:paddingBottom="7dp"
-            android:text="○ STOPPED"
+            android:text="@string/stopped"
             android:textColor="#9A9A9A"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -86,16 +70,39 @@
             android:paddingTop="7dp"
             android:paddingEnd="12dp"
             android:paddingBottom="7dp"
-            android:text="Ready"
+            android:text="@string/ready"
             android:textColor="#DADADA"
             android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/permissionBtn"
+            style="@style/RecorderOption"
+            android:visibility="gone"
+            android:text="@string/permissions_retry" />
+
+        <Button
+            android:id="@+id/toggleBtn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/primary_button"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp"
+            android:minHeight="48dp"
+            android:text="@string/recorder_settings_on"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:paddingStart="2dp"
-            android:text="Recovery"
+            android:text="@string/recovery"
             android:textColor="#8E8E8E"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -113,7 +120,7 @@
             android:paddingTop="7dp"
             android:paddingEnd="12dp"
             android:paddingBottom="7dp"
-            android:text="Drive auth: checking..."
+            android:text="@string/auth_check"
             android:textColor="#DADADA"
             android:textSize="11sp" />
 
@@ -128,7 +135,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="46dp"
-            android:text="Link Drive"
+            android:text="@string/link_drive"
             android:textAllCaps="false"
             android:textColor="#EAF6FF"
             android:textSize="13sp" />
@@ -144,7 +151,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="46dp"
-            android:text="Upload now"
+            android:text="@string/upload_now"
             android:textAllCaps="false"
             android:textColor="#EAF6FF"
             android:textSize="13sp" />
@@ -160,27 +167,26 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="46dp"
-            android:text="Test Drive"
+            android:text="@string/test_drive"
             android:textAllCaps="false"
             android:textColor="#EAF6FF"
             android:textSize="13sp" />
 
-        <Button
-            android:id="@+id/toggleBtn"
+        <TextView
+            android:id="@+id/watchFaceDetailText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/primary_button"
-            android:paddingStart="16dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="6dp"
-            android:minHeight="48dp"
-            android:text="Recorder ON · Settings"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="8dp"
+            android:background="@drawable/metric_card"
+            android:lineSpacingExtra="1dp"
+            android:minHeight="60dp"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp"
+            android:text="@string/loading_face"
+            android:textColor="#E8F2EE"
+            android:textSize="10sp" />
 
         <Button
             android:id="@+id/agentFaceBtn"
@@ -193,7 +199,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="46dp"
-            android:text="Agent details"
+            android:text="@string/agent_details"
             android:textAllCaps="false"
             android:textColor="#EAF6FF"
             android:textSize="13sp" />
@@ -209,7 +215,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="46dp"
-            android:text="Settings"
+            android:text="@string/settings"
             android:textAllCaps="false"
             android:textColor="#EAF6FF"
             android:textSize="13sp" />
@@ -226,7 +232,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="12dp"
             android:paddingBottom="10dp"
-            android:text="Uploads: --"
+            android:text="@string/uploads_empty"
             android:textColor="#9EDBFF"
             android:textSize="11sp" />
 
@@ -242,7 +248,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="12dp"
             android:paddingBottom="10dp"
-            android:text="Health: --"
+            android:text="@string/health_empty"
             android:textColor="#B8B8B8"
             android:textSize="10sp" />
 

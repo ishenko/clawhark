@@ -294,7 +294,7 @@ class AgentFaceActivity : Activity() {
 
         syncButton.visibility = View.VISIBLE
         recorderToggleButton.visibility = View.VISIBLE
-        recorderToggleButton.text = RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this))
+        recorderToggleButton.setText(RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this)))
         syncText.visibility = View.VISIBLE
         modeText.visibility = if (screenText.modeText.isBlank()) View.GONE else View.VISIBLE
         headlineText.visibility = View.VISIBLE
@@ -357,7 +357,7 @@ class AgentFaceActivity : Activity() {
         rootView.setBackgroundColor(if (presentation.warning) 0xFF160805.toInt() else 0xFF030406.toInt())
         syncButton.visibility = View.VISIBLE
         recorderToggleButton.visibility = View.VISIBLE
-        recorderToggleButton.text = RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this))
+        recorderToggleButton.setText(RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this)))
         syncText.visibility = View.VISIBLE
         modeText.visibility = View.VISIBLE
         headlineText.visibility = View.VISIBLE
@@ -415,7 +415,7 @@ class AgentFaceActivity : Activity() {
         statusText.setTextColor(0xFFD2D9DF.toInt())
         syncButton.visibility = View.VISIBLE
         recorderToggleButton.visibility = View.VISIBLE
-        recorderToggleButton.text = RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this))
+        recorderToggleButton.setText(RecorderTogglePolicy.buttonLabel(RecorderSettings.isRecorderEnabled(this)))
         syncText.visibility = View.VISIBLE
     }
 

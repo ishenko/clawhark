@@ -138,7 +138,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="6dp"
             android:minHeight="40dp"
-            android:text="Recorder ON · Settings"
+            android:text="@string/recorder_settings_on"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="12sp"

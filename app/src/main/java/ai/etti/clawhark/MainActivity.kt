@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
+import android.text.format.Formatter
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ScrollView
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var agentFaceStore: AgentFaceStore
     private lateinit var driveUploader: DriveUploader
 
+    private lateinit var permissionBtn: Button
     private lateinit var toggleBtn: Button
     private lateinit var forceUploadBtn: Button
     private lateinit var reconnectDriveBtn: Button
@@ -83,6 +86,8 @@ class MainActivity : Activity() {
 
         rootScroll = findViewById(R.id.rootScroll)
         RoundScreenInsets.apply(rootScroll)
+        permissionBtn = findViewById(R.id.permissionBtn)
+        permissionBtn.setOnClickListener { ensureRecordingStarted() }
         toggleBtn = findViewById(R.id.toggleBtn)
         forceUploadBtn = findViewById(R.id.forceUploadBtn)
         reconnectDriveBtn = findViewById(R.id.reconnectDriveBtn)
@@ -186,22 +191,23 @@ class MainActivity : Activity() {
 
     private fun startDriveLinkFlow(resetExisting: Boolean = false) {
         if (authPollingJob?.isActive == true) return
+        if (!AuthManager.canLinkOnWatch()) return
         if (resetExisting) {
             AuthManager.clearAuth()
             driveUploader.clearConnectionCache()
         }
 
         linkDriveBtn.isEnabled = false
-        linkDriveBtn.text = "Requesting..."
-        driveAuthText.text = "Requesting Drive code..."
+        linkDriveBtn.text = getString(R.string.requesting)
+        driveAuthText.text = getString(R.string.request_code)
 
         authPollingJob = scope.launch {
             try {
                 val response = AuthManager.requestDeviceCode()
                 if (response == null) {
                     val reason = AuthManager.lastDeviceCodeFailure ?: DriveLinkFailure.NETWORK
-                    driveAuthText.text = "Drive link failed.\n$reason"
-                    linkDriveBtn.text = "Retry Drive link"
+                    driveAuthText.text = getString(R.string.link_failed, reason)
+                    linkDriveBtn.text = getString(R.string.retry_link)
                     linkDriveBtn.isEnabled = true
                     return@launch
                 }
@@ -211,26 +217,26 @@ class MainActivity : Activity() {
                     .removePrefix("https://")
                     .removePrefix("http://")
                     .removeSuffix("/")
-                driveAuthText.text = "Enter ${response.userCode}\nat $displayUrl"
-                linkDriveBtn.text = "Waiting"
+                driveAuthText.text = getString(R.string.enter_code, response.userCode, displayUrl)
+                linkDriveBtn.text = getString(R.string.waiting)
                 var intervalMs = maxOf(response.interval, 5) * 1000L
                 val deadlineMs = SystemClock.elapsedRealtime() + response.expiresIn * 1000L
 
                 while (isActive) {
                     delay(intervalMs)
                     if (SystemClock.elapsedRealtime() >= deadlineMs) {
-                        driveAuthText.text = "Drive code expired"
-                        linkDriveBtn.text = "Retry Drive link"
+                        driveAuthText.text = getString(R.string.expired)
+                        linkDriveBtn.text = getString(R.string.retry_link)
                         linkDriveBtn.isEnabled = true
                         return@launch
                     }
                     authDotCount = (authDotCount + 1) % 4
-                    linkDriveBtn.text = "Waiting" + ".".repeat(authDotCount)
+                    linkDriveBtn.text = getString(R.string.waiting) + ".".repeat(authDotCount)
 
                     when (val result = AuthManager.pollForAuthorization(response.deviceCode)) {
                         is AuthManager.PollResult.Success -> {
-                            driveAuthText.text = "Drive linked"
-                            linkDriveBtn.text = "Relink Drive"
+                            driveAuthText.text = getString(R.string.drive_linked)
+                            linkDriveBtn.text = getString(R.string.relink_drive)
                             linkDriveBtn.isEnabled = true
                             service?.testDriveConnection()
                             updateUI()
@@ -239,14 +245,14 @@ class MainActivity : Activity() {
                         AuthManager.PollResult.Pending -> Unit
                         AuthManager.PollResult.SlowDown -> intervalMs += 5_000L
                         AuthManager.PollResult.Expired -> {
-                            driveAuthText.text = "Drive code expired"
-                            linkDriveBtn.text = "Retry Drive link"
+                            driveAuthText.text = getString(R.string.expired)
+                            linkDriveBtn.text = getString(R.string.retry_link)
                             linkDriveBtn.isEnabled = true
                             return@launch
                         }
                         is AuthManager.PollResult.Error -> {
-                            driveAuthText.text = "Drive link error\n${result.message}"
-                            linkDriveBtn.text = "Retry Drive link"
+                            driveAuthText.text = getString(R.string.drive_error, result.message)
+                            linkDriveBtn.text = getString(R.string.retry_link)
                             linkDriveBtn.isEnabled = true
                             return@launch
                         }
@@ -261,18 +267,24 @@ class MainActivity : Activity() {
 
     private fun updateDriveAuthUi() {
         if (authPollingJob?.isActive == true) return
-        linkDriveBtn.isEnabled = true
-        if (AuthManager.isAuthenticated()) {
+        val canLink = AuthManager.canLinkOnWatch()
+        linkDriveBtn.visibility = if (canLink) View.VISIBLE else View.GONE
+        linkDriveBtn.isEnabled = canLink
+        val linked = AuthManager.isAuthenticated()
+        reconnectDriveBtn.visibility = if (linked) View.VISIBLE else View.GONE
+        // Upload now can still use a linked phone even without a watch OAuth client.
+        forceUploadBtn.visibility = if (linked || RecorderSettings.isPhoneRelayEnabled(this)) View.VISIBLE else View.GONE
+        if (linked) {
             val email = service?.getLinkedDriveAccountEmail()
             driveAuthText.text = if (!email.isNullOrBlank()) {
-                "Drive linked as\n$email"
+                getString(R.string.drive_account, email)
             } else {
-                "Drive linked\nUploads use this watch's encrypted OAuth token."
+                getString(R.string.drive_linked_detail)
             }
-            linkDriveBtn.text = "Relink Drive"
+            linkDriveBtn.text = getString(R.string.relink_drive)
         } else {
-            driveAuthText.text = "Drive not linked\nRecordings stay local until Drive is linked."
-            linkDriveBtn.text = "Link Drive"
+            driveAuthText.setText(if (canLink) R.string.drive_unlinked else R.string.drive_no_config)
+            linkDriveBtn.text = getString(R.string.link_drive)
         }
     }
 
@@ -375,16 +387,26 @@ class MainActivity : Activity() {
         updateDriveAuthUi()
         val svc = service
         val recorderEnabled = RecorderSettings.isRecorderEnabled(this)
-        toggleBtn.text = RecorderTogglePolicy.buttonLabel(recorderEnabled)
+        toggleBtn.setText(RecorderTogglePolicy.buttonLabel(recorderEnabled))
         watchFaceDetailText.text = buildWatchFaceDetail(svc)
-        if (!recorderEnabled) {
-            statusText.text = "○ RECORDER DISABLED"
+        val needsPermission = recorderEnabled && missingRequiredPermissions().isNotEmpty()
+        permissionBtn.visibility = if (needsPermission) View.VISIBLE else View.GONE
+        // An enabled preference does not mean the microphone is active.
+        toggleBtn.visibility = if (needsPermission) View.GONE else View.VISIBLE
+        uploadText.text = svc?.getUploadSummary() ?: getString(R.string.uploads_empty)
+        healthText.text = svc?.getHealthSummary() ?: getString(
+            if (recorderEnabled) R.string.health_wait else R.string.health_disabled
+        )
+        if (needsPermission) {
+            statusText.setText(R.string.stopped)
             statusText.setTextColor(0xFF888888.toInt())
-            infoText.text = "Recorder stays off until you enable it here."
-            uploadText.text = svc?.getUploadSummary() ?: "Uploads: --"
-            healthText.text = svc?.getHealthSummary() ?: "Health: recorder disabled"
+            infoText.setText(R.string.permissions_missing)
+        } else if (!recorderEnabled) {
+            statusText.text = getString(R.string.status_disabled)
+            statusText.setTextColor(0xFF888888.toInt())
+            infoText.text = getString(R.string.disabled_hint)
         } else if (svc != null && svc.isCurrentlyRecording()) {
-            statusText.text = "● RECORDING"
+            statusText.text = getString(R.string.recording)
             statusText.setTextColor(0xFFFF4444.toInt())
 
             val elapsed = System.currentTimeMillis() - svc.recordingStartTime
@@ -394,15 +416,12 @@ class MainActivity : Activity() {
             val chunks = svc.getRecordings().size
             val mb = String.format("%.1f", svc.getStorageUsed() / 1024.0 / 1024.0)
 
-            infoText.text = "${hrs}h ${m}m active\n${chunks} local chunks · ${mb} MB"
-            uploadText.text = svc.getUploadSummary()
-            healthText.text = svc.getHealthSummary()
+            infoText.text = getString(R.string.recording_info, hrs, m, chunks, mb) +
+                "\n" + getString(R.string.free_space, Formatter.formatShortFileSize(this, filesDir.usableSpace))
         } else {
-            statusText.text = "○ STARTING"
+            statusText.text = getString(R.string.starting)
             statusText.setTextColor(0xFF888888.toInt())
-            infoText.text = "Recorder enabled; starting service..."
-            uploadText.text = svc?.getUploadSummary() ?: "Uploads: --"
-            healthText.text = svc?.getHealthSummary() ?: "Health: service not bound"
+            infoText.text = getString(R.string.starting_hint)
         }
     }
 
@@ -448,7 +467,7 @@ class MainActivity : Activity() {
     private fun startForceUploadService(reason: String) {
         AppLog.i(TAG, "Queueing durable recording upload: $reason")
         ManualRecordingUploadWorker.enqueue(this)
-        uploadText.text = "Upload now: queued · waiting for network / upload slot"
+        uploadText.text = getString(R.string.queued)
     }
 
     private fun publishStagedAgentFaceToDrive() {
@@ -622,25 +641,15 @@ class MainActivity : Activity() {
         if (disclosureDialogShowing || isFinishing || isDestroyed) return
         disclosureDialogShowing = true
         disclosureDialog = AlertDialog.Builder(this)
-            .setTitle("ClawHark records you")
-            .setMessage(
-                "ClawHark continuously records microphone audio and, if you allow it, reads " +
-                    "heart rate, HRV, stress, and movement from this watch.\n\n" +
-                    "Recordings and health data are stored on the watch and uploaded only to YOUR " +
-                    "own Google Drive, directly or through your own phone running ClawHark. " +
-                    "Nothing is sent to anyone else.\n\n" +
-                    "It records everyone in earshot. In many places recording a conversation " +
-                    "needs everyone's consent; following the law where you are is your " +
-                    "responsibility.\n\n" +
-                    "Grant microphone and health permissions to continue?"
-            )
+            .setTitle(getString(R.string.disclosure_title))
+            .setMessage(R.string.disclosure)
             .setCancelable(false)
-            .setPositiveButton("I agree") { _, _ ->
+            .setPositiveButton(getString(R.string.agree)) { _, _ ->
                 disclosureDialogShowing = false
                 RecorderSettings.setDisclosureAccepted(this, true)
                 checkPermissions()
             }
-            .setNegativeButton("Not now") { dialog, _ ->
+            .setNegativeButton(getString(R.string.not_now)) { dialog, _ ->
                 disclosureDialogShowing = false
                 dialog.dismiss()
             }
@@ -665,6 +674,7 @@ class MainActivity : Activity() {
                 window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) checkPermissions() }, 300)
             }
         }
+        updateUI()
     }
 
     private fun missingRequiredPermissions(): List<String> {

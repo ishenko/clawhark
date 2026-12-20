@@ -7,4 +7,25 @@
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
+
+    <style name="RecorderOption" parent="@android:style/Widget.DeviceDefault.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/secondary_button</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#EAF6FF</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="RecorderHint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#AFAFAF</item>
+        <item name="android:textSize">10sp</item>
+    </style>
 </resources>

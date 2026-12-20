@@ -112,6 +112,9 @@ object AuthManager {
         oldPrefs.edit().clear().apply()
     }
 
+    // A companion-provided Drive link can work even without a watch OAuth client.
+    fun canLinkOnWatch(): Boolean = clientId.isNotBlank()
+
     fun isAuthenticated(): Boolean {
         return requirePrefs().getString(PREF_REFRESH_TOKEN, null) != null
     }
@@ -234,7 +237,7 @@ object AuthManager {
 
     suspend fun requestDeviceCode(): DeviceCodeResponse? = withContext(Dispatchers.IO) {
         lastDeviceCodeFailure = null
-        if (clientId.isBlank()) {
+        if (!canLinkOnWatch()) {
             AppLog.e(TAG, "OAuth client_id missing; add app/src/main/assets/oauth_config.json")
             lastDeviceCodeFailure = DriveLinkFailure.MISSING_CLIENT
             return@withContext null

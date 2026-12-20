@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -18,7 +19,7 @@ import java.io.File
  * Wear-friendly settings screen. Holds the user-meaningful options that are safe
  * to change without destabilising the 16-hour battery/capture contract:
  *  - Heart rate / health sensors on or off (mic is never affected)
- *  - Upload on Wi-Fi only
+ *  - Network preference, phone relay and diagnostic uploads
  *  - Drive connection state + Disconnect
  *  - Destination folder + app version (informational)
  */
@@ -29,6 +30,8 @@ class SettingsActivity : Activity() {
     private lateinit var pauseWhileAsleepBtn: Button
     private lateinit var healthBtn: Button
     private lateinit var wifiOnlyBtn: Button
+    private lateinit var phoneRelayBtn: Button
+    private lateinit var diagnosticsBtn: Button
     private lateinit var driveStateText: TextView
     private lateinit var disconnectBtn: Button
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -59,6 +62,8 @@ class SettingsActivity : Activity() {
         }
         healthBtn = findViewById(R.id.healthBtn)
         wifiOnlyBtn = findViewById(R.id.wifiOnlyBtn)
+        phoneRelayBtn = findViewById(R.id.phoneRelayBtn)
+        diagnosticsBtn = findViewById(R.id.diagnosticsBtn)
         driveStateText = findViewById(R.id.driveStateText)
         disconnectBtn = findViewById(R.id.disconnectBtn)
         val versionName = try {
@@ -71,7 +76,7 @@ class SettingsActivity : Activity() {
         recorderBtn.setOnClickListener {
             if (RecorderSettings.isRecorderEnabled(this)) {
                 AppLog.i("Settings", "Tap-to-disable ignored; Settings requires a long press")
-                Toast.makeText(this, "Hold to disable always-on recording", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.hold_to_disable), Toast.LENGTH_SHORT).show()
             } else {
                 setRecorderEnabledFromSettings(true)
             }
@@ -95,22 +100,28 @@ class SettingsActivity : Activity() {
         wifiOnlyBtn.setOnClickListener {
             val next = !RecorderSettings.isUploadWifiOnly(this)
             RecorderSettings.setUploadWifiOnly(this, next)
-            renderWifiOnly()
+            renderUploads()
+        }
+
+        phoneRelayBtn.setOnClickListener {
+            val next = !RecorderSettings.isPhoneRelayEnabled(this)
+            RecorderSettings.setPhoneRelayEnabled(this, next)
+            renderUploads()
+        }
+        diagnosticsBtn.setOnClickListener {
+            val next = !RecorderSettings.isDiagnosticsUploadEnabled(this)
+            RecorderSettings.setDiagnosticsUploadEnabled(this, next)
+            renderUploads()
         }
 
         disconnectBtn.setOnClickListener { onDisconnectTapped() }
-
-        renderRecorder()
-        renderHealth()
-        renderWifiOnly()
-        renderDriveState()
     }
 
     override fun onResume() {
         super.onResume()
         renderRecorder()
         renderHealth()
-        renderWifiOnly()
+        renderUploads()
         renderDriveState()
     }
 
@@ -121,19 +132,19 @@ class SettingsActivity : Activity() {
 
     private fun renderRecorder() {
         pauseWhileAsleepBtn.text = if (RecorderSettings.pausesWhileAsleep(this)) {
-            "Pause mic while asleep: ON"
+            getString(R.string.sleep_on)
         } else {
-            "Pause mic while asleep: OFF"
+            getString(R.string.sleep_off)
         }
         pauseWhenNotWornBtn.text = if (RecorderSettings.pausesWhenNotWorn(this)) {
-            "Watch swap pause: ON"
+            getString(R.string.swap_on)
         } else {
-            "Watch swap pause: OFF"
+            getString(R.string.swap_off)
         }
         recorderBtn.text = if (RecorderSettings.isRecorderEnabled(this)) {
-            "Recorder: ON · hold to disable"
+            getString(R.string.recorder_enabled)
         } else {
-            "Recorder: OFF · tap to enable"
+            getString(R.string.recorder_disabled)
         }
     }
 
@@ -149,13 +160,13 @@ class SettingsActivity : Activity() {
                     putExtra(RecordingService.EXTRA_REASON, "settings-enable")
                 }
             )
-            Toast.makeText(this, "Always-on recording enabled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.recording_enabled), Toast.LENGTH_SHORT).show()
         } else {
             AppLog.w("Settings", "User manually disabled recorder from Settings")
             startService(Intent(this, RecordingService::class.java).apply {
                 action = RecordingService.ACTION_DISABLE_FROM_SETTINGS
             })
-            Toast.makeText(this, "Recording manually disabled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.recording_disabled), Toast.LENGTH_SHORT).show()
         }
         requestComplicationRefresh()
         renderRecorder()
@@ -177,9 +188,9 @@ class SettingsActivity : Activity() {
 
     private fun renderHealth() {
         healthBtn.text = if (RecorderSettings.isHealthMonitoringEnabled(this)) {
-            "Heart rate: ON"
+            getString(R.string.heart_on)
         } else {
-            "Heart rate: OFF · mic only"
+            getString(R.string.heart_off)
         }
     }
 
@@ -196,38 +207,43 @@ class SettingsActivity : Activity() {
         requestComplicationRefresh()
         Toast.makeText(
             this,
-            if (enabled) "Heart rate monitoring on" else "Heart rate off. Mic still recording",
+            if (enabled) getString(R.string.monitoring_on) else getString(R.string.monitoring_off),
             Toast.LENGTH_SHORT
         ).show()
     }
 
-    private fun renderWifiOnly() {
-        val on = RecorderSettings.isUploadWifiOnly(this)
-        wifiOnlyBtn.text = if (on) "Upload on Wi-Fi only: ON" else "Upload on Wi-Fi only: OFF"
+    private fun renderUploads() {
+        wifiOnlyBtn.setText(if (RecorderSettings.isUploadWifiOnly(this)) R.string.wifi_on else R.string.wifi_off)
+        phoneRelayBtn.setText(if (RecorderSettings.isPhoneRelayEnabled(this)) R.string.relay_on else R.string.relay_off)
+        diagnosticsBtn.setText(
+            if (RecorderSettings.isDiagnosticsUploadEnabled(this)) R.string.diagnostics_on else R.string.diagnostics_off
+        )
     }
 
     private fun renderDriveState() {
         if (AuthManager.isAuthenticated()) {
             val email = linkedDriveEmail()
             driveStateText.text = if (email != null) {
-                "Drive linked as\n$email\nUploads to your Drive › ClawHark/"
+                getString(R.string.drive_account_folder, email)
             } else {
-                "Drive linked\nRecordings upload to your Drive › ClawHark/"
+                getString(R.string.drive_folder)
             }
-            disconnectBtn.isEnabled = true
-            if (!disconnectArmed) disconnectBtn.text = "Disconnect Drive"
+            disconnectBtn.visibility = View.VISIBLE
+            if (!disconnectArmed) disconnectBtn.text = getString(R.string.disconnect)
         } else {
-            driveStateText.text = "Drive not linked\nLink your Drive from the main screen."
+            driveStateText.setText(
+                if (AuthManager.canLinkOnWatch()) R.string.drive_unlinked_hint else R.string.drive_no_config
+            )
             disconnectArmed = false
-            disconnectBtn.text = "Disconnect Drive"
-            disconnectBtn.isEnabled = false
+            disconnectBtn.text = getString(R.string.disconnect)
+            disconnectBtn.visibility = View.GONE
         }
     }
 
     private fun onDisconnectTapped() {
         if (!disconnectArmed) {
             disconnectArmed = true
-            disconnectBtn.text = "Tap again to confirm"
+            disconnectBtn.text = getString(R.string.confirm_disconnect)
             mainHandler.postDelayed({
                 disconnectArmed = false
                 if (!isFinishing) renderDriveState()
